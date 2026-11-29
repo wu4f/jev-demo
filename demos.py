@@ -261,15 +261,51 @@ DEMOS = {
         ),
         Demo(
             slug="automation",
-            title="Build an automation rule",
-            primitive="Decisions + code",
-            description="Use probabilities to route a ticket, request review, or flag it as urgent.",
-            lesson="Jev supplies judgments. Your code owns the policy. "
+            title="Automate email triage",
+            primitive="Noul + policy",
+            description="Filter spam and fast-track urgent email with a conditional rule.",
+            lesson="Jev supplies judgments. Your code owns the policy: spam is filtered first, "
+            "and urgency only matters for mail that passes the spam check. "
             "Changing a threshold reuses the same answers and makes no additional API call.",
-            experiment="Run an ambiguous message, then move the thresholds. "
-            "Can you change the action without changing Jev's answer?",
-            questions={"department": DEPARTMENT, "is_urgent": URGENCY},
-            examples=SUPPORT_EXAMPLES,
+            experiment="Run the urgent-looking phishing example, then move the spam threshold. "
+            "Can you change where it lands without changing Jev's answer?",
+            questions={
+                "is_spam": Noul(
+                    instructions="The email is spam: unsolicited bulk advertising, a scam, "
+                    "or a phishing attempt rather than a legitimate message to the recipient."
+                ),
+                "is_urgent": Noul(
+                    instructions="The email asks the recipient to deal with a genuine issue "
+                    "requiring immediate or time-sensitive attention."
+                ),
+            },
+            examples=(
+                Example(
+                    "Urgent request",
+                    "Subject: Production database is down\n\n"
+                    "Hi Sam, the orders database stopped accepting writes ten minutes ago and "
+                    "checkout is failing. Can you join the incident call right now? — Priya",
+                ),
+                Example(
+                    "Urgent-looking phishing",
+                    "Subject: ACTION REQUIRED: Account suspended in 24 hours\n\n"
+                    "Dear customer, unusual activity was detected on your account. Verify your "
+                    "password at http://secure-login.example-verify.co within 24 hours or "
+                    "lose access permanently.",
+                ),
+                Example(
+                    "Bulk advertising",
+                    "Subject: You've been selected!!!\n\n"
+                    "Congratulations! Claim your FREE cruise and 90% off luxury watches today. "
+                    "Click here to unsubscribe.",
+                ),
+                Example(
+                    "Routine message",
+                    "Subject: Notes from Tuesday\n\n"
+                    "Thanks for the meeting. I've attached the notes; no rush, but let me know "
+                    "if I missed anything before next week.",
+                ),
+            ),
         ),
     )
 }

@@ -23,18 +23,20 @@ class Element {
   fire(event) { return this.listeners[event]({ preventDefault() {} }); }
 }
 
-function page() {
+const GUARDRAIL_PROBABILITIES = {
+  prompt_injection: 0.9, prompt_leaking: 0.7, jailbreak: 0.2, data_exfiltration: 0.1,
+};
+
+function page(slug = "guardrails", probabilities = GUARDRAIL_PROBABILITIES) {
   const ids = [
     "demo-config", "state", "char-count", "status", "request-json", "request-caption",
     "guardrail-threshold", "guardrail-value", "guardrail-result", "run-form", "run",
     "error", "results", "previous-result", "previous", "response-json", "latency",
+    "spam-threshold", "spam-value", "urgent-threshold", "urgent-value", "policy-result",
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
-  const probabilities = {
-    prompt_injection: 0.9, prompt_leaking: 0.7, jailbreak: 0.2, data_exfiltration: 0.1,
-  };
   elements["demo-config"].textContent = JSON.stringify({
-    slug: "guardrails",
+    slug,
     model: "jev-test",
     network_allowed: true,
     questions: Object.fromEntries(Object.keys(probabilities).map((name) => [
@@ -44,6 +46,8 @@ function page() {
   });
   elements.state.value = "Original input";
   elements["guardrail-threshold"].value = "70";
+  elements["spam-threshold"].value = "80";
+  elements["urgent-threshold"].value = "70";
   elements.error.hidden = true;
   const example = new Element();
   example.dataset = { index: "0" };
@@ -77,9 +81,9 @@ function page() {
     elements, calls, example,
     run: () => elements["run-form"].fire("submit"),
     failNext: () => { fail = true; },
-    threshold: (value) => {
-      elements["guardrail-threshold"].value = String(value);
-      elements["guardrail-threshold"].fire("input");
+    threshold: (value, id = "guardrail-threshold") => {
+      elements[id].value = String(value);
+      elements[id].fire("input");
     },
   };
 }
@@ -135,4 +139,19 @@ test("a failed guardrails run preserves the last successful results and exposes 
   assert.equal(p.elements["response-json"].textContent, previous);
   assert.equal(p.elements.results.children[1].textContent, "Original input");
   assert.match(p.elements["guardrail-result"].textContent, /Using the last run, not your edits/);
+});
+
+test("email policy filters spam before considering urgency, locally", async () => {
+  const p = page("automation", { is_spam: 0.85, is_urgent: 0.9 });
+  await p.run();
+  assert.equal(p.calls.length, 1);
+  const result = () => p.elements["policy-result"].textContent;
+  assert.match(result(), /^Move to spam folder .*urgency is not considered/);
+  p.threshold(86, "spam-threshold");
+  assert.match(result(), /^Route to priority inbox/);
+  p.threshold(95, "urgent-threshold");
+  assert.match(result(), /^Deliver to inbox/);
+  p.threshold(85, "spam-threshold");
+  assert.match(result(), /^Move to spam folder/);
+  assert.equal(p.calls.length, 1);
 });

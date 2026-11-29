@@ -2,7 +2,7 @@
 
 A local-first FastAPI app for exploring TypeSafe's Jev model. Five individual
 experiments cover ticket routing, review scoring, the trolley problem,
-LLM guardrails, and probability-driven automation.
+LLM guardrails, and probability-driven email triage.
 
 [![Run on Google Cloud](https://deploy.cloud.run/button.svg)](https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Fwu4f%2Fjev-demo.git)
 
@@ -72,8 +72,10 @@ example, and moving policy sliders do not call the API.
 - **Trolley problem:** a two-option Choice between pulling the lever and doing
   nothing, with classic, reversed, and uncertain fictional scenarios. Compare
   probabilities, not moral correctness; no real action is taken.
-- **Automation:** adjustable probability thresholds applied locally to the
-  most recent result. No real tickets are routed.
+- **Email triage:** spam and urgency Nouls feed a conditional local policy:
+  likely spam is filtered first, and only remaining mail is checked for
+  urgency. Adjustable thresholds reuse the most recent result. No real email
+  is moved or forwarded.
 - **LLM guardrails:** four independent Noul risk signals for prompt injection,
   prompt-leaking attempts, jailbreaks, and data exfiltration. Compare attack,
   indirect-injection, and benign examples, then adjust a local flag-for-review

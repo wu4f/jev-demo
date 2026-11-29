@@ -100,19 +100,22 @@ function updatePolicy() {
     return;
   }
   if (config.slug !== "automation") return;
-  const route = Number(byId("route-threshold").value) / 100;
-  const urgent = Number(byId("urgent-threshold").value) / 100;
-  byId("route-value").textContent = percent(route);
-  byId("urgent-value").textContent = percent(urgent);
+  const spamThreshold = Number(byId("spam-threshold").value) / 100;
+  const urgentThreshold = Number(byId("urgent-threshold").value) / 100;
+  byId("spam-value").textContent = percent(spamThreshold);
+  byId("urgent-value").textContent = percent(urgentThreshold);
   if (!latest) return;
-  const answers = latest.response.answers;
-  const choice = answers.department;
-  const probability = choice.probabilities[choice.choice];
-  const action = probability >= route
-    ? `Auto-route to ${label(choice.choice)} (${percent(probability)} ≥ ${percent(route)}).`
-    : `Request human review (${percent(probability)} < ${percent(route)}).`;
-  const urgency = answers.is_urgent.noul >= urgent ? " Flag as urgent." : " No urgency flag.";
-  byId("policy-result").textContent = `${isStale() ? "Using the last run, not your edits: " : ""}${action}${urgency}`;
+  const spam = latest.response.answers.is_spam.noul;
+  const urgent = latest.response.answers.is_urgent.noul;
+  let action;
+  if (spam >= spamThreshold) {
+    action = `Move to spam folder (spam ${percent(spam)} ≥ ${percent(spamThreshold)}); urgency is not considered.`;
+  } else if (urgent >= urgentThreshold) {
+    action = `Route to priority inbox (spam ${percent(spam)} < ${percent(spamThreshold)}, urgency ${percent(urgent)} ≥ ${percent(urgentThreshold)}).`;
+  } else {
+    action = `Deliver to inbox (spam ${percent(spam)} < ${percent(spamThreshold)}, urgency ${percent(urgent)} < ${percent(urgentThreshold)}).`;
+  }
+  byId("policy-result").textContent = `${isStale() ? "Using the last run, not your edits: " : ""}${action}`;
 }
 
 document.querySelectorAll(".example").forEach((button) => {
@@ -122,7 +125,7 @@ document.querySelectorAll(".example").forEach((button) => {
   });
 });
 input.addEventListener("input", updateInput);
-for (const id of ["route-threshold", "urgent-threshold", "guardrail-threshold"]) {
+for (const id of ["spam-threshold", "urgent-threshold", "guardrail-threshold"]) {
   byId(id)?.addEventListener("input", updatePolicy);
 }
 

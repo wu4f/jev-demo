@@ -60,18 +60,18 @@
     {% if demo.slug == "automation" %}
     <section class="policy">
       <h3>Your code's policy</h3>
-      <p>Teaching thresholds only. No ticket is actually routed.</p>
-      <label for="route-threshold">Auto-route when chosen option probability ≥ <output id="route-value">80%</output></label>
-      <input id="route-threshold" type="range" min="0" max="100" value="80">
-      <label for="urgent-threshold">Flag urgent when urgency probability ≥ <output id="urgent-value">70%</output></label>
+      <p>Teaching thresholds only. No email is actually moved or forwarded.</p>
+      <label for="spam-threshold">Filter as spam when spam probability ≥ <output id="spam-value">80%</output></label>
+      <input id="spam-threshold" type="range" min="0" max="100" value="80">
+      <label for="urgent-threshold">Route to priority inbox when urgency probability ≥ <output id="urgent-value">70%</output></label>
       <input id="urgent-threshold" type="range" min="0" max="100" value="70">
       <p id="policy-result" class="decision" aria-live="polite">Run an input to evaluate this rule.</p>
-      <pre><code>if chosen_probability &lt; route_threshold:
-    request_human_review()
+      <pre><code>if spam_probability &gt;= spam_threshold:
+    move_to_spam_folder()
+elif urgency_probability &gt;= urgent_threshold:
+    route_to_priority_inbox()
 else:
-    route_to(chosen_department)
-if urgency_probability &gt;= urgent_threshold:
-    flag_urgent()</code></pre>
+    deliver_to_inbox()</code></pre>
     </section>
     {% endif %}
     {% if demo.slug == "guardrails" %}
