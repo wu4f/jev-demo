@@ -72,7 +72,7 @@ def test_deploy_uses_secret_reference_and_public_service(cloud_cli):
     assert "--allow-unauthenticated" in deploy
     assert "--ingress=all" in deploy
     assert not any("JEV_PROXY_ORIGIN=" in flag for flag in deploy)
-    assert "--max-instances=2" in deploy
+    assert "--max-instances=1" in deploy
     assert "--concurrency=8" in deploy
     assert not any(command[:3] == ["secrets", "versions", "access"] for command in commands)
 
@@ -121,3 +121,25 @@ def test_cloud_failure_does_not_continue_to_deployment(cloud_cli, monkeypatch):
     result = run_script("deploy")
     assert result.returncode != 0
     assert len(calls(cloud_cli)) == 1
+
+
+def test_optional_admin_secret_is_bound_and_granted(cloud_cli, monkeypatch):
+    monkeypatch.setenv("JEV_ADMIN_SECRET", "jev-admin-password")
+    monkeypatch.setenv("JEV_ADMIN_SECRET_VERSION", "2")
+    result = run_script("deploy")
+    assert result.returncode == 0, result.stderr
+    commands = calls(cloud_cli)
+    granted = [c[2] for c in commands if c[:2] == ["secrets", "add-iam-policy-binding"]]
+    assert granted == ["typesafe-api-key", "jev-admin-password"]
+    assert (
+        "--update-secrets=TYPESAFE_API_KEY=typesafe-api-key:3,"
+        "JEV_ADMIN_PASSWORD=jev-admin-password:2" in commands[-1]
+    )
+
+
+def test_admin_secret_requires_pinned_version(cloud_cli, monkeypatch):
+    monkeypatch.setenv("JEV_ADMIN_SECRET", "jev-admin-password")
+    result = run_script("deploy")
+    assert result.returncode != 0
+    assert "JEV_ADMIN_SECRET_VERSION" in result.stderr
+    assert calls(cloud_cli) == []

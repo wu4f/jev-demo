@@ -15,6 +15,16 @@
       "description": "Jev model or alias",
       "value": "jev-latest",
       "order": 3
+    },
+    "JEV_ADMIN_SECRET": {
+      "description": "Optional Secret Manager secret name holding the /admin password (not the password itself); leave blank to disable /admin",
+      "required": false,
+      "order": 4
+    },
+    "JEV_ADMIN_SECRET_VERSION": {
+      "description": "Enabled numeric version of the admin password secret, if used",
+      "required": false,
+      "order": 5
     }
   },
   "options": {
@@ -23,7 +33,7 @@
     "cpu": "1",
     "port": 8080,
     "concurrency": 8,
-    "max-instances": 2
+    "max-instances": 1
   },
   "hooks": {
     "precreate": {

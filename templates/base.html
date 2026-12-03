@@ -19,6 +19,9 @@
       <div>
         <strong>{% if network_access.allowed %}TypeSafe access allowed{% else %}TypeSafe access denied{% endif %}</strong>
         <span>Your IP: <code>{{ network_access.client_ip or 'Unknown' }}</code></span>
+        {% if not network_access.filter_enabled %}
+        <span>The network filter is temporarily disabled by an administrator.</span>
+        {% endif %}
         {% if not network_access.allowed %}
         <span>You can explore the pages, but running Jev requires a connection from the allowed network or a VPN that exits through it.</span>
         {% endif %}

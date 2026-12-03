@@ -160,6 +160,19 @@ still reach the container and can incur Cloud Run charges, but do not call
 TypeSafe. Page responses use `Cache-Control: private, no-store` so one visitor's
 IP/access indicator is not cached for another. Reload after connecting a VPN.
 
+### Temporarily disable the filter (admin panel)
+
+Set `JEV_ADMIN_PASSWORD` to enable `/admin`; without it, `/admin` returns 404.
+The panel turns the IP filter off or on after checking the password. While it
+is off, **any visitor can spend your paid API key**, and pages show that the
+filter is temporarily disabled. Failed password attempts are limited to ten
+per minute across all visitors.
+
+The override is held in process memory: it resets to ON at restart, on a new
+revision, or when Cloud Run scales to zero and back. Deployments use at most
+one instance so the setting applies to every request. Never commit the admin
+password; on Cloud Run, store it in Secret Manager (see below).
+
 ## Deploy to Cloud Run
 
 ### Prerequisites and Secret Manager
@@ -195,6 +208,8 @@ the same project containing your secret and a region, then supply:
 | `TYPESAFE_SECRET` | `typesafe-api-key` | Existing secret name, **not the API key** |
 | `TYPESAFE_SECRET_VERSION` | `1` | Enabled, pinned numeric version; not `latest` |
 | `TYPESAFE_DEFAULT_MODEL` | `jev-latest` | Jev model or alias |
+| `JEV_ADMIN_SECRET` | `jev-admin-password` | Optional secret name holding the `/admin` password; blank disables `/admin` |
+| `JEV_ADMIN_SECRET_VERSION` | `1` | Pinned numeric version of that secret, if used |
 
 `app.json` configures the build and hooks. The `precreate` hook verifies the
 secret version and prepares runtime IAM; `postcreate` attaches the secret and
@@ -221,11 +236,16 @@ export TYPESAFE_SECRET_VERSION="1"
 bash scripts/cloud-run.sh deploy
 ```
 
+To enable `/admin`, create a separate secret containing only the admin password
+and also export `JEV_ADMIN_SECRET` and `JEV_ADMIN_SECRET_VERSION` before deploying.
+The runtime account gets Secret Accessor on that secret too, and Cloud Run
+injects it as `JEV_ADMIN_PASSWORD`.
+
 This enables required APIs, prepares the account and secret access, uploads
 the allowlisted source, builds the Dockerfile, and deploys a publicly accessible
 service. No local `.env` values are uploaded or read by
 the deployment script. Runtime defaults are 512 MiB, one CPU, zero minimum
-instances, at most two instances per revision, concurrency eight, and a
+instances, at most one instance per revision, concurrency eight, and a
 60-second request timeout.
 
 No deploy command has been run against a real Google Cloud project as part

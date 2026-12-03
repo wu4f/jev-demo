@@ -1,14 +1,17 @@
 import asyncio
+import hmac
 import logging
 import os
+from collections import deque
 from dataclasses import dataclass
 from ipaddress import IPv6Address, ip_address, ip_network
 from pathlib import Path
-from time import perf_counter
+from time import monotonic, perf_counter
+from urllib.parse import parse_qs
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -26,6 +29,11 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 logger = logging.getLogger(__name__)
 ALLOWED_NETWORK = ip_network(os.getenv("JEV_ALLOWED_NETWORK", "131.252.0.0/16"))
+# Admin overrides live in process memory: they reset on restart and apply per instance.
+IP_FILTER_ENABLED = True
+ADMIN_FAILURE_LIMIT = 10
+ADMIN_FAILURE_WINDOW = 60.0
+admin_failures: deque[float] = deque()
 app = FastAPI(title="Jev Lab")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
@@ -34,6 +42,7 @@ app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 class NetworkAccess:
     client_ip: str | None
     allowed: bool
+    filter_enabled: bool = True
 
 
 @app.middleware("http")
@@ -54,7 +63,8 @@ async def identify_client(request: Request, call_next):
         address = address.ipv4_mapped
     request.state.network_access = NetworkAccess(
         client_ip=str(address) if address else None,
-        allowed=address is not None and address in ALLOWED_NETWORK,
+        allowed=not IP_FILTER_ENABLED or (address is not None and address in ALLOWED_NETWORK),
+        filter_enabled=IP_FILTER_ENABLED,
     )
     response = await call_next(request)
     if not request.url.path.startswith("/static/"):
@@ -79,6 +89,21 @@ class RunInput(BaseModel):
         if not value.strip():
             raise ValueError("Enter some text to evaluate.")
         return value
+
+
+def require_same_origin(request: Request, message: str) -> None:
+    # Same-origin browser calls work locally and behind Cloud Run's TLS proxy.
+    origin = request.headers.get("origin")
+    allowed_origins = {str(request.base_url).rstrip("/")}
+    proxy_origin = os.getenv("JEV_PROXY_ORIGIN", "").strip()
+    if proxy_origin:
+        allowed_origins.add(proxy_origin.rstrip("/"))
+    if origin and origin not in allowed_origins:
+        raise HTTPException(403, message)
+
+
+def admin_password() -> str:
+    return os.getenv("JEV_ADMIN_PASSWORD", "").strip()
 
 
 def current_model() -> str:
@@ -125,6 +150,53 @@ async def health():
     return {"status": "ok"}
 
 
+def render_admin(request: Request, status_code: int = 200, error: str | None = None):
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        status_code=status_code,
+        context={
+            "ip_filter_enabled": IP_FILTER_ENABLED,
+            "updated": request.query_params.get("updated") == "1",
+            "error": error,
+        },
+    )
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request):
+    if not admin_password():
+        raise HTTPException(404, "Not Found")
+    return render_admin(request)
+
+
+@app.post("/admin", response_class=HTMLResponse)
+async def admin_update(request: Request):
+    global IP_FILTER_ENABLED
+    expected = admin_password()
+    if not expected:
+        raise HTTPException(404, "Not Found")
+    require_same_origin(request, "Change settings from this app's own admin page.")
+    now = monotonic()
+    while admin_failures and now - admin_failures[0] > ADMIN_FAILURE_WINDOW:
+        admin_failures.popleft()
+    if len(admin_failures) >= ADMIN_FAILURE_LIMIT:
+        return render_admin(request, 429, "Too many failed attempts. Wait a minute and retry.")
+    body = await request.body()
+    form = parse_qs(body[:4096].decode("utf-8", "replace"), max_num_fields=4)
+    password = form.get("password", [""])[0]
+    setting = form.get("ip_filter", [""])[0]
+    if not hmac.compare_digest(password.encode(), expected.encode()):
+        admin_failures.append(now)
+        logger.warning("Rejected admin password attempt")
+        return render_admin(request, 403, "Incorrect password.")
+    if setting not in ("on", "off"):
+        return render_admin(request, 400, "Choose whether the IP filter is on or off.")
+    IP_FILTER_ENABLED = setting == "on"
+    logger.warning("Admin set IP filter %s", "on" if IP_FILTER_ENABLED else "off")
+    return RedirectResponse("/admin?updated=1", status_code=303)
+
+
 @app.post("/api/demos/{slug}/run")
 async def run_demo(request: Request, slug: str, payload: RunInput):
     if slug not in DEMOS:
@@ -136,14 +208,7 @@ async def run_demo(request: Request, slug: str, payload: RunInput):
             f"TypeSafe access denied for IP {access.client_ip or 'unknown'}. "
             "Connect from an authorized network or VPN.",
         )
-    # Same-origin browser calls work locally and behind Cloud Run's TLS proxy.
-    origin = request.headers.get("origin")
-    allowed_origins = {str(request.base_url).rstrip("/")}
-    proxy_origin = os.getenv("JEV_PROXY_ORIGIN", "").strip()
-    if proxy_origin:
-        allowed_origins.add(proxy_origin.rstrip("/"))
-    if origin and origin not in allowed_origins:
-        raise HTTPException(403, "Run experiments from this app's own page.")
+    require_same_origin(request, "Run experiments from this app's own page.")
     key = os.getenv("TYPESAFE_API_KEY", "").strip()
     if not key:
         raise HTTPException(

@@ -19,6 +19,9 @@ from demos import DEMOS
 def network_config(monkeypatch):
     monkeypatch.delenv("K_SERVICE", raising=False)
     monkeypatch.setattr(lab, "ALLOWED_NETWORK", ip_network("131.252.0.0/16"))
+    monkeypatch.setattr(lab, "IP_FILTER_ENABLED", True)
+    monkeypatch.setattr(lab, "admin_failures", lab.deque())
+    monkeypatch.delenv("JEV_ADMIN_PASSWORD", raising=False)
 
 
 @pytest.fixture
@@ -410,3 +413,53 @@ def test_missing_socket_address_is_denied(sdk):
         result = visitor.post("/api/demos/support/run", json={"text": "Test"})
         assert result.status_code == 403
     lab.AsyncTypeSafeClient.assert_not_called()
+
+
+def test_admin_unavailable_without_configured_password(sdk):
+    with TestClient(lab.app, client=("131.252.12.34", 1234)) as visitor:
+        assert visitor.get("/admin").status_code == 404
+        result = visitor.post("/admin", data={"password": "", "ip_filter": "off"})
+        assert result.status_code == 404
+    assert lab.IP_FILTER_ENABLED
+
+
+def test_admin_toggles_ip_filter_with_password(sdk, monkeypatch):
+    monkeypatch.setenv("JEV_ADMIN_PASSWORD", "admin-test-password")
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    with TestClient(lab.app, base_url="http://localhost", client=("203.0.113.1", 1234)) as visitor:
+        page = visitor.get("/admin")
+        assert page.status_code == 200
+        assert "admin-test-password" not in page.text
+        wrong = visitor.post("/admin", data={"password": "nope", "ip_filter": "off"})
+        assert wrong.status_code == 403
+        assert lab.IP_FILTER_ENABLED
+        assert visitor.post("/api/demos/support/run", json={"text": "Hi"}).status_code == 403
+
+        off = {"password": "admin-test-password", "ip_filter": "off"}
+        saved = visitor.post("/admin", data=off, follow_redirects=False)
+        assert saved.status_code == 303
+        assert not lab.IP_FILTER_ENABLED
+        home = visitor.get("/")
+        assert "network-allowed" in home.text
+        assert "temporarily disabled" in home.text
+        assert str(lab.ALLOWED_NETWORK) not in home.text
+        # Outside visitors now reach configuration checking instead of the IP denial.
+        assert visitor.post("/api/demos/support/run", json={"text": "Hi"}).status_code == 503
+
+        visitor.post("/admin", data={"password": "admin-test-password", "ip_filter": "on"})
+        assert lab.IP_FILTER_ENABLED
+        assert visitor.post("/api/demos/support/run", json={"text": "Hi"}).status_code == 403
+    lab.AsyncTypeSafeClient.assert_not_called()
+
+
+def test_admin_rejects_cross_origin_and_rate_limits_guesses(sdk, monkeypatch):
+    monkeypatch.setenv("JEV_ADMIN_PASSWORD", "admin-test-password")
+    correct = {"password": "admin-test-password", "ip_filter": "off"}
+    with TestClient(lab.app, base_url="http://localhost") as visitor:
+        cross = visitor.post("/admin", data=correct, headers={"origin": "https://other.test"})
+        assert cross.status_code == 403
+        assert lab.IP_FILTER_ENABLED
+        for _ in range(lab.ADMIN_FAILURE_LIMIT):
+            visitor.post("/admin", data={"password": "guess", "ip_filter": "off"})
+        assert visitor.post("/admin", data=correct).status_code == 429
+    assert lab.IP_FILTER_ENABLED

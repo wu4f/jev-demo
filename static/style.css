@@ -108,3 +108,7 @@ pre { background: #16352f; color: #e5f4e9; padding: 1rem; border-radius: 8px; ov
 @media (prefers-reduced-motion: reduce) {
   .demo-card { transition: none; }
 }
+.admin-panel { max-width: 560px; margin-bottom: 2rem; }
+.admin-panel fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 1rem; padding: .5rem 1rem; }
+.admin-panel fieldset label { font-weight: 400; }
+.admin-panel input[type="password"] { display: block; width: 100%; padding: .65rem; margin-bottom: 1rem; border: 1px solid #aebfb4; border-radius: 8px; }

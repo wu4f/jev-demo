@@ -172,3 +172,7 @@ client IP and allowed/denied API behavior still match the actual visitor.
   when denied and their IP-specific responses private/no-store.
 - Show the visitor's IP and access status, but never render the allowed CIDR
   in page text, embedded browser configuration, or API denial messages.
+- `/admin` exists only when `JEV_ADMIN_PASSWORD` is set (Secret Manager on
+  Cloud Run; never commit it). It toggles an in-memory IP-filter override that
+  resets to ON on restart. Keep `--max-instances=1` so the override is
+  consistent, and keep the password check, same-origin check, and failure limit.
